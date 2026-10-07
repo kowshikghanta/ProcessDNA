@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProcessDNA | Behavioral Intrusion Detection at OS Level</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Vis-Network for interactive graph visualization -->
+  <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            cyberDark: '#080c14',
+            cyberCard: '#0f172a',
+            cyberBorder: '#1e293b',
+            cyberCyan: '#06b6d4',
+            cyberRed: '#ef4444',
+            cyberGreen: '#10b981',
+            cyberAmber: '#f59e0b'
+          },
+          fontFamily: {
+            mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #080c14;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    #network-canvas {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at center, #0f172a 0%, #080c14 100%);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 15px rgba(6, 182, 212, 0.25);
+    }
+    .glow-red {
+      box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen select-none">
+
+  <!-- TOP APP BAR -->
+  <header class="bg-cyberCard border-b border-cyberBorder px-6 py-3 flex items-center justify-between shrink-0">
+    <div class="flex items-center space-x-4">
+      <div class="bg-cyan-500/10 border border-cyan-500/30 p-2 rounded-lg flex items-center justify-center">
+        <i data-lucide="shield-alert" class="w-6 h-6 text-cyberCyan"></i>
+      </div>
+      <div>
+        <div class="flex items-center space-x-2">
+          <h1 class="text-lg font-bold tracking-wider text-white">ProcessDNA</h1>
+          <span class="text-xs bg-cyan-950 text-cyan-400 border border-cyan-800 px-2 py-0.5 rounded-full font-mono">eBPF Sentinel v2.0</span>
+        </div>
+        <p class="text-xs text-slate-400">Contextual Behavioral Intrusion Detection & Process Ancestry Graph</p>
+      </div>
+    </div>
+
+    <!-- Live Telemetry Badges -->
+    <div class="flex items-center space-x-6 text-xs font-mono">
+      <div class="flex items-center space-x-2 bg-slate-900/80 px-3 py-1.5 rounded-md border border-slate-800">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-slate-400">Kernel Hooks:</span>
+        <span class="text-emerald-400 font-bold">4 Active (sched/sys)</span>
+      </div>
+
+      <div class="flex items-center space-x-2 bg-slate-900/80 px-3 py-1.5 rounded-md border border-slate-800">
+        <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
+        <span class="text-slate-400">Containment Latency:</span>
+        <span id="latency-badge" class="text-amber-400 font-bold">2.8 ms</span>
+      </div>
+
+      <!-- Auto Containment Switch -->
+      <div class="flex items-center space-x-3 bg-slate-900/80 px-3 py-1 rounded-md border border-slate-800">
+        <span class="text-slate-300">Active Defense:</span>
+        <button id="btn-toggle-defense" onclick="toggleDefense()" class="px-2.5 py-0.5 rounded text-xs font-bold transition-all bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+          ARMED (75% Threshold)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ACTION CONTROL STRIP -->
+  <div class="bg-slate-900/60 border-b border-cyberBorder px-6 py-2.5 flex items-center justify-between shrink-0">
+    <div class="flex items-center space-x-3">
+      <!-- Attack Button -->
+      <button onclick="runAttackSimulation()" class="flex items-center space-x-2 bg-red-600 hover:bg-red-500 text-white font-semibold text-xs px-4 py-2 rounded-lg shadow-lg shadow-red-900/30 transition-all border border-red-400/30">
+        <i data-lucide="flame" class="w-4 h-4"></i>
+        <span>Simulate Attack (RCE -> LotL -> Exfil)</span>
+      </button>
+
+      <!-- Benign Workload Button -->
+      <button onclick="runBenignSimulation()" class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 font-semibold text-xs px-3.5 py-2 rounded-lg transition-all border border-emerald-500/20">
+        <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+        <span>Simulate Benign Traffic</span>
+      </button>
+
+      <!-- Host OS Scan -->
+      <button onclick="runLiveScan()" class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-cyan-400 font-semibold text-xs px-3.5 py-2 rounded-lg transition-all border border-cyan-500/20">
+        <i data-lucide="cpu" class="w-4 h-4"></i>
+        <span>Scan Host OS Processes</span>
+      </button>
+
+      <!-- Reset -->
+      <button onclick="resetSystem()" class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs px-3.5 py-2 rounded-lg transition-all border border-slate-700">
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        <span>Reset Baseline</span>
+      </button>
+    </div>
+
+    <!-- Forensic Report Trigger -->
+    <div>
+      <button onclick="openForensicsModal()" class="flex items-center space-x-2 bg-cyan-950 hover:bg-cyan-900 text-cyan-300 font-mono text-xs px-3.5 py-2 rounded-lg border border-cyan-700/50 transition-all">
+        <i data-lucide="file-text" class="w-4 h-4"></i>
+        <span>Incident Forensics Report</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN 3-COLUMN CONTENT AREA -->
+  <div class="flex-1 grid grid-cols-12 overflow-hidden">
+    
+    <!-- LEFT PANEL: THREAT METER & MITRE ATT&CK (3 Cols) -->
+    <div class="col-span-3 border-r border-cyberBorder bg-cyberDark/95 flex flex-col p-4 space-y-4 overflow-y-auto">
+      
+      <!-- Threat Gauge Card -->
+      <div class="bg-cyberCard border border-cyberBorder rounded-xl p-4 flex flex-col items-center">
+        <span class="text-xs uppercase tracking-wider text-slate-400 font-mono font-semibold">System Anomaly Index</span>
+        
+        <div class="relative w-40 h-40 flex items-center justify-center my-2">
+          <!-- Circular SVG Gauge -->
+          <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="40" stroke="#1e293b" stroke-width="8" fill="transparent" />
+            <circle id="gauge-circle" cx="50" cy="50" r="40" stroke="#10b981" stroke-width="8" fill="transparent"
+              stroke-dasharray="251.2" stroke-dashoffset="230" stroke-linecap="round" class="transition-all duration-700" />
+          </svg>
+          <div class="absolute flex flex-col items-center">
+            <span id="risk-score-text" class="text-3xl font-extrabold font-mono text-emerald-400">8.0</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-widest font-mono">Risk Score</span>
+          </div>
+        </div>
+
+        <div id="threat-status-badge" class="px-4 py-1 rounded-full text-xs font-mono font-bold tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+          STATUS: NORMAL
+        </div>
+
+        <div class="w-full grid grid-cols-2 gap-2 mt-4 text-center font-mono text-xs">
+          <div class="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+            <div class="text-slate-400 text-[10px]">Active Threats</div>
+            <div id="stat-active-threats" class="text-sm font-bold text-slate-200">0</div>
+          </div>
+          <div class="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+            <div class="text-slate-400 text-[10px]">Contained PIDs</div>
+            <div id="stat-contained-threats" class="text-sm font-bold text-indigo-400">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MITRE ATT&CK Matrix Detected Techniques -->
+      <div class="bg-cyberCard border border-cyberBorder rounded-xl p-4 flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="crosshair" class="w-4 h-4 text-cyberCyan"></i>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">MITRE ATT&CK TTPs</h2>
+          </div>
+          <span id="mitre-count-badge" class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-mono">0 Detected</span>
+        </div>
+
+        <div id="mitre-list" class="space-y-2 overflow-y-auto flex-1 pr-1 text-xs">
+          <div class="text-slate-500 text-center py-6 italic text-xs">
+            No adversary techniques active. Baseline operations nominal.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- CENTER PANEL: LIVE PROCESS ANCESTRY GRAPH (6 Cols) -->
+    <div class="col-span-6 relative flex flex-col bg-cyberDark">
+      <!-- Graph Canvas Container -->
+      <div id="network-canvas" class="flex-1"></div>
+
+      <!-- Graph Legend Overlay -->
+      <div class="absolute bottom-4 left-4 bg-slate-900/90 backdrop-blur border border-cyberBorder p-2.5 rounded-lg flex items-center space-x-4 text-xs font-mono pointer-events-none">
+        <div class="flex items-center space-x-1.5">
+          <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+          <span class="text-slate-300">Normal (&lt;25)</span>
+        </div>
+        <div class="flex items-center space-x-1.5">
+          <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+          <span class="text-slate-300">Suspicious (25-75)</span>
+        </div>
+        <div class="flex items-center space-x-1.5">
+          <span class="w-3 h-3 rounded-full bg-red-500"></span>
+          <span class="text-slate-300">Compromised (&gt;75)</span>
+        </div>
+        <div class="flex items-center space-x-1.5">
+          <span class="w-3 h-3 rounded-full bg-indigo-500"></span>
+          <span class="text-slate-300">Contained / SIGSTOP</span>
+        </div>
+      </div>
+
+      <!-- Alert Notification Banner (Floating Top Center) -->
+      <div id="containment-alert-box" class="hidden absolute top-4 left-1/2 transform -translate-x-1/2 bg-red-950/95 border-2 border-red-500 text-white px-6 py-3 rounded-xl shadow-2xl flex items-center space-x-3 glow-red transition-all duration-300 z-50">
+        <div class="bg-red-600 p-2 rounded-full animate-bounce">
+          <i data-lucide="shield-off" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="font-bold font-mono text-sm tracking-wide text-red-200">AUTOMATED CONTAINMENT EXECUTED</div>
+          <div id="containment-alert-text" class="text-xs text-red-300 font-mono">Process PID 2048 isolated in 2.8ms</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL: KERNEL TELEMETRY & INSPECTOR (3 Cols) -->
+    <div class="col-span-3 border-l border-cyberBorder bg-cyberDark/95 flex flex-col overflow-hidden">
+      
+      <!-- Top Half: Process Node Inspector -->
+      <div class="h-1/2 border-b border-cyberBorder p-4 flex flex-col overflow-y-auto">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="search" class="w-4 h-4 text-cyberCyan"></i>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Process Inspector</h2>
+          </div>
+          <span id="inspector-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">Select a node</span>
+        </div>
+
+        <div id="inspector-content" class="text-xs space-y-2.5 font-mono flex-1">
+          <div class="text-slate-500 text-center py-10 italic">
+            Click on any process node in the ancestry graph to inspect its eBPF security telemetry.
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Half: Live eBPF Ring Buffer Telemetry Stream -->
+      <div class="h-1/2 p-4 flex flex-col bg-slate-950">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="terminal" class="w-4 h-4 text-emerald-400"></i>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Kernel eBPF RingBuffer Stream</h2>
+          </div>
+          <span class="text-[10px] text-emerald-500 font-mono flex items-center space-x-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+            <span>STREAMING</span>
+          </span>
+        </div>
+
+        <div id="telemetry-log" class="flex-1 overflow-y-auto font-mono text-[11px] space-y-1.5 text-slate-400 pr-1">
+          <div class="text-slate-600">[0.000s] ProcessDNA kernel module loaded. eBPF tracepoints attached.</div>
+          <div class="text-slate-600">[0.012s] Baseline process ancestry initialized.</div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- FORENSIC REPORT MODAL -->
+  <div id="forensics-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6 z-50">
+    <div class="bg-cyberCard border border-cyberBorder rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="p-5 border-b border-cyberBorder flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <div class="bg-cyan-500/10 p-2 rounded-lg border border-cyan-500/30">
+            <i data-lucide="file-check" class="w-5 h-5 text-cyberCyan"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white font-mono">Incident Forensics & Mitigation Report</h3>
+            <p class="text-xs text-slate-400">Generated automatically by ProcessDNA Behavioral Engine</p>
+          </div>
+        </div>
+        <button onclick="closeForensicsModal()" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto flex-1 font-mono text-xs text-slate-300 space-y-4">
+        <div id="forensics-content" class="bg-slate-950 p-4 rounded-xl border border-slate-800 overflow-x-auto whitespace-pre-wrap">
+          Loading report...
+        </div>
+      </div>
+      <div class="p-4 border-t border-cyberBorder flex justify-end space-x-3">
+        <button onclick="copyForensicsReport()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono rounded-lg transition-all">
+          Copy to Clipboard
+        </button>
+        <button onclick="closeForensicsModal()" class="px-4 py-2 bg-cyberCyan hover:bg-cyan-400 text-slate-950 font-bold text-xs font-mono rounded-lg transition-all">
+          Close Report
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // State variables
+    let network = null;
+    let nodesDataSet = new vis.DataSet([]);
+    let edgesDataSet = new vis.DataSet([]);
+    let currentState = null;
+    let selectedNodeId = null;
+    let ws = null;
+
+    // Web Audio Synthesizer for subtle alert chime
+    function playAlertChime() {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+        osc.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.3);
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } catch (e) {
+        // Audio might be blocked without user gesture
+      }
+    }
+
+    // Initialize Network Graph
+    function initNetwork() {
+      const container = document.getElementById('network-canvas');
+      const data = { nodes: nodesDataSet, edges: edgesDataSet };
+      const options = {
+        nodes: {
+          shape: 'box',
+          margin: 10,
+          font: { color: '#ffffff', face: 'JetBrains Mono', size: 12 },
+          borderWidth: 2,
+          shadow: { enabled: true, color: 'rgba(0,0,0,0.5)', size: 8 }
+        },
+        edges: {
+          arrows: { to: { enabled: true, scaleFactor: 0.8 } },
+          color: { color: '#334155', highlight: '#06b6d4' },
+          smooth: { type: 'cubicBezier', roundness: 0.4 }
+        },
+        layout: {
+          hierarchical: {
+            direction: 'UD',
+            sortMethod: 'directed',
+            nodeSpacing: 160,
+            levelSeparation: 110
+          }
+        },
+        physics: {
+          hierarchicalRepulsion: { nodeDistance: 160 }
+        },
+        interaction: { hover: true }
+      };
+
+      network = new vis.Network(container, data, options);
+
+      network.on("click", function(params) {
+        if (params.nodes.length > 0) {
+          selectNode(params.nodes[0]);
+        }
+      });
+    }
+
+    // Connect WebSocket
+    function connectWebSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/telemetry`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onmessage = function(event) {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'INITIAL_STATE' || msg.type === 'GRAPH_RESET' || msg.type === 'STATE_UPDATE') {
+          updateGraphState(msg.graph_state);
+        } else if (msg.type === 'TELEMETRY_EVENT') {
+          logTelemetry(msg.event);
+          updateGraphState(msg.graph_state);
+          if (msg.alert) {
+            triggerAlertBanner(msg.alert);
+          }
+        } else if (msg.type === 'CONTAINMENT_TRIGGERED') {
+          updateGraphState(msg.graph_state);
+          if (msg.alert) {
+            triggerAlertBanner(msg.alert);
+          }
+        }
+      };
+
+      ws.onclose = function() {
+        setTimeout(connectWebSocket, 2000);
+      };
+    }
+
+    // Update Vis Network and UI Elements
+    function updateGraphState(state) {
+      currentState = state;
+
+      // 1. Update nodes
+      const visNodes = state.nodes.map(n => {
+        let bgColor = '#10b981'; // Green (NORMAL)
+        let borderColor = '#059669';
+
+        if (n.isolated) {
+          bgColor = '#6366f1'; // Indigo (CONTAINED)
+          borderColor = '#4338ca';
+        } else if (n.status === 'COMPROMISED') {
+          bgColor = '#ef4444'; // Red
+          borderColor = '#b91c1c';
+        } else if (n.status === 'HIGH_RISK') {
+          bgColor = '#f97316'; // Orange
+          borderColor = '#c2410c';
+        } else if (n.status === 'SUSPICIOUS') {
+          bgColor = '#f59e0b'; // Amber
+          borderColor = '#d97706';
+        }
+
+        const label = `${n.comm}\n[PID: ${n.pid}]\nRisk: ${n.risk_score.toFixed(0)}%`;
+
+        return {
+          id: n.id,
+          label: label,
+          color: {
+            background: bgColor,
+            border: borderColor,
+            highlight: { background: bgColor, border: '#38bdf8' }
+          }
+        };
+      });
+
+      // 2. Update edges
+      const visEdges = state.edges.map(e => ({
+        id: `${e.source}->${e.target}`,
+        from: e.source,
+        to: e.target,
+        label: e.relation,
+        font: { size: 9, color: '#64748b', face: 'JetBrains Mono' }
+      }));
+
+      nodesDataSet.clear();
+      nodesDataSet.add(visNodes);
+      edgesDataSet.clear();
+      edgesDataSet.add(visEdges);
+
+      // Re-fit network smoothly
+      network.fit({ animation: { duration: 400, easingFunction: 'easeInOutQuad' } });
+
+      // 3. Update Gauge & Metrics
+      updateMetrics(state);
+
+      // 4. Update Inspector if a node was selected
+      if (selectedNodeId) {
+        selectNode(selectedNodeId);
+      }
+    }
+
+    function updateMetrics(state) {
+      const score = state.system_risk_score;
+      const scoreEl = document.getElementById('risk-score-text');
+      const gaugeCircle = document.getElementById('gauge-circle');
+      const badge = document.getElementById('threat-status-badge');
+
+      scoreEl.innerText = score.toFixed(1);
+
+      // Circumference = 2 * PI * 40 ~= 251.2
+      const offset = 251.2 - (251.2 * (score / 100));
+      gaugeCircle.style.strokeDashoffset = offset;
+
+      if (score >= 75) {
+        gaugeCircle.setAttribute('stroke', '#ef4444');
+        scoreEl.className = 'text-3xl font-extrabold font-mono text-red-500';
+        badge.className = 'px-4 py-1 rounded-full text-xs font-mono font-bold tracking-wider bg-red-500/20 text-red-400 border border-red-500/40 glow-red animate-pulse';
+        badge.innerText = 'STATUS: COMPROMISED';
+      } else if (score >= 35) {
+        gaugeCircle.setAttribute('stroke', '#f59e0b');
+        scoreEl.className = 'text-3xl font-extrabold font-mono text-amber-400';
+        badge.className = 'px-4 py-1 rounded-full text-xs font-mono font-bold tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/40';
+        badge.innerText = 'STATUS: ELEVATED';
+      } else {
+        gaugeCircle.setAttribute('stroke', '#10b981');
+        scoreEl.className = 'text-3xl font-extrabold font-mono text-emerald-400';
+        badge.className = 'px-4 py-1 rounded-full text-xs font-mono font-bold tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/30';
+        badge.innerText = 'STATUS: NORMAL';
+      }
+
+      document.getElementById('stat-active-threats').innerText = state.active_threats;
+      document.getElementById('stat-contained-threats').innerText = state.contained_threats;
+      
+      if (state.containment_latency_ms) {
+        document.getElementById('latency-badge').innerText = `${state.containment_latency_ms} ms`;
+      }
+
+      // Update MITRE TTPs
+      updateMitreCatalog(state);
+    }
+
+    function updateMitreCatalog(state) {
+      const container = document.getElementById('mitre-list');
+      const badge = document.getElementById('mitre-count-badge');
+      
+      let allMitre = [];
+      state.nodes.forEach(n => {
+        n.mitre_tags.forEach(t => {
+          if (!allMitre.some(m => m.id === t.id)) {
+            allMitre.push(t);
+          }
+        });
+      });
+
+      badge.innerText = `${allMitre.length} Detected`;
+
+      if (allMitre.length === 0) {
+        container.innerHTML = `
+          <div class="text-slate-500 text-center py-6 italic text-xs">
+            No adversary techniques active. Baseline operations nominal.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = allMitre.map(t => `
+        <div class="bg-slate-900 border border-slate-800 p-2.5 rounded-lg flex flex-col space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-red-400 font-bold font-mono">${t.id}</span>
+            <span class="text-[10px] bg-red-950 text-red-300 border border-red-800 px-1.5 py-0.5 rounded uppercase font-mono">${t.tactic}</span>
+          </div>
+          <span class="text-slate-300 text-[11px]">${t.name}</span>
+        </div>
+      `).join('');
+    }
+
+    function logTelemetry(event) {
+      const logContainer = document.getElementById('telemetry-log');
+      const div = document.createElement('div');
+      
+      let colorClass = 'text-slate-400';
+      if (event.severity === 'CRITICAL') colorClass = 'text-red-400 font-bold';
+      else if (event.severity === 'SUSPICIOUS') colorClass = 'text-amber-400';
+
+      const timeStr = new Date(event.timestamp * 1000).toISOString().substr(11, 8);
+      div.className = `${colorClass} py-0.5 border-b border-slate-900/60 leading-relaxed`;
+      div.innerHTML = `
+        <span class="text-slate-600">[${timeStr}]</span>
+        <span class="text-cyan-400">[${event.hook}]</span>
+        <span class="text-slate-300 font-semibold">${event.comm}</span>(PID:${event.pid}) &rarr; ${event.target}
+      `;
+
+      logContainer.appendChild(div);
+      logContainer.scrollTop = logContainer.scrollHeight;
+    }
+
+    function triggerAlertBanner(alertText) {
+      playAlertChime();
+      const banner = document.getElementById('containment-alert-box');
+      const text = document.getElementById('containment-alert-text');
+      text.innerText = alertText;
+      banner.classList.remove('hidden');
+
+      setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 5000);
+    }
+
+    function selectNode(nodeId) {
+      selectedNodeId = nodeId;
+      if (!currentState) return;
+      const node = currentState.nodes.find(n => n.id === String(nodeId));
+      if (!node) return;
+
+      const inspector = document.getElementById('inspector-content');
+      const badge = document.getElementById('inspector-status-badge');
+
+      badge.innerText = node.status;
+      badge.className = `text-[10px] font-mono px-2 py-0.5 rounded font-bold ${
+        node.isolated ? 'bg-indigo-900 text-indigo-300' :
+        node.risk_score >= 75 ? 'bg-red-950 text-red-400 border border-red-800' :
+        node.risk_score >= 35 ? 'bg-amber-950 text-amber-400 border border-amber-800' :
+        'bg-emerald-950 text-emerald-400 border border-emerald-800'
+      }`;
+
+      inspector.innerHTML = `
+        <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800 space-y-1">
+          <div class="flex justify-between"><span class="text-slate-400">Process:</span> <span class="text-white font-bold">${node.comm}</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">PID / PPID:</span> <span class="text-cyan-400">${node.pid} / ${node.ppid}</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">User / UID:</span> <span class="text-slate-300">${node.user}</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Risk Score:</span> <span class="text-red-400 font-bold">${node.risk_score.toFixed(1)}%</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Syscalls Traced:</span> <span class="text-slate-300">${node.syscall_count}</span></div>
+        </div>
+
+        <div class="space-y-1">
+          <span class="text-slate-400 text-[10px] uppercase font-bold">Execution Cmdline</span>
+          <div class="bg-slate-950 p-2 rounded border border-slate-800 text-[10px] text-slate-300 break-all">${node.cmdline}</div>
+        </div>
+
+        ${node.anomaly_reasons.length > 0 ? `
+          <div class="space-y-1">
+            <span class="text-red-400 text-[10px] uppercase font-bold">Behavioral Anomaly Triggers</span>
+            <ul class="list-disc list-inside text-[11px] text-red-300 space-y-0.5 bg-red-950/30 p-2 rounded border border-red-900/50">
+              ${node.anomaly_reasons.map(r => `<li>${r}</li>`).join('')}
+            </ul>
+          </div>
+        ` : ''}
+
+        <div class="pt-2">
+          <button onclick="manualContain(${node.pid})" class="w-full py-1.5 rounded-lg text-xs font-bold font-mono transition-all ${
+            node.isolated ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-950'
+          }">
+            ${node.isolated ? '✓ PROCESS ALREADY CONTAINED' : '🚨 MANUAL ISOLATE (SIGSTOP)'}
+          </button>
+        </div>
+      `;
+    }
+
+    // Action Triggers
+    async function runAttackSimulation() {
+      await fetch('/api/simulate/attack', { method: 'POST' });
+    }
+
+    async function runBenignSimulation() {
+      await fetch('/api/simulate/benign', { method: 'POST' });
+    }
+
+    async function runLiveScan() {
+      await fetch('/api/simulate/live', { method: 'POST' });
+    }
+
+    async function resetSystem() {
+      await fetch('/api/reset', { method: 'POST' });
+      selectedNodeId = null;
+      document.getElementById('inspector-content').innerHTML = `
+        <div class="text-slate-500 text-center py-10 italic">
+          Click on any process node in the ancestry graph to inspect its eBPF security telemetry.
+        </div>
+      `;
+      document.getElementById('inspector-status-badge').innerText = 'Select a node';
+    }
+
+    async function manualContain(pid) {
+      await fetch(`/api/contain/${pid}`, { method: 'POST' });
+    }
+
+    async function toggleDefense() {
+      const res = await fetch('/api/toggle-containment', { method: 'POST' });
+      const data = await res.json();
+      const btn = document.getElementById('btn-toggle-defense');
+      if (data.auto_containment_active) {
+        btn.innerText = 'ARMED (75% Threshold)';
+        btn.className = 'px-2.5 py-0.5 rounded text-xs font-bold transition-all bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+      } else {
+        btn.innerText = 'DISARMED (Audit Mode)';
+        btn.className = 'px-2.5 py-0.5 rounded text-xs font-bold transition-all bg-slate-800 text-slate-400 border border-slate-700';
+      }
+    }
+
+    async function openForensicsModal() {
+      const res = await fetch('/api/forensics/report');
+      const data = await res.json();
+      document.getElementById('forensics-content').innerText = JSON.stringify(data, null, 2);
+      document.getElementById('forensics-modal').classList.remove('hidden');
+    }
+
+    function closeForensicsModal() {
+      document.getElementById('forensics-modal').classList.add('hidden');
+    }
+
+    function copyForensicsReport() {
+      const text = document.getElementById('forensics-content').innerText;
+      navigator.clipboard.writeText(text);
+      alert('Forensic Report copied to clipboard!');
+    }
+
+    // Bootstrapping
+    window.onload = function() {
+      lucide.createIcons();
+      initNetwork();
+      connectWebSocket();
+    };
+  </script>
+</body>
+</html>
