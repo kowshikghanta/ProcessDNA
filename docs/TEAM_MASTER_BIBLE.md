@@ -105,19 +105,50 @@ Traditional logging causes massive performance bottlenecks when millions of even
 
 ---
 
-## 4. The Complete Cybersecurity Glossary
+## 4. The "No-Shame" Cybersecurity Dictionary for Complete Beginners
 
-| Term | What It Means in Plain English | Why It Gives You Street Cred |
+> **Note for the team:** If you don't know what a word means, DO NOT feel bad. Every senior engineer had to learn these once. Here is literally every single small term you might hear tomorrow, explained in plain English with simple analogies.
+
+| Term | What It Actually Is (Plain English) | The ELI5 (Explain Like I'm 5) Analogy |
 | :--- | :--- | :--- |
-| **Living-off-the-Land (LotL)** | Attackers using legitimate, pre-installed operating system binaries (known as **LOLBins**) like `curl`, `sh`, `certutil`, or `powershell` instead of bringing their own malware. | Over 70% of modern enterprise breaches use LotL. Proves you understand real-world attacks. |
-| **Directed Acyclic Graph (DAG)** | A mathematical tree structure with nodes and one-way directional edges without loops. We use it to map parent $\rightarrow$ child process relationships (e.g., `systemd` $\rightarrow$ `gunicorn` $\rightarrow$ `sh`). | Shows you are applying real graph theory and data structures to security problems. |
-| **MITRE ATT&CK Matrix** | The globally recognized encyclopedia of hacker tactics and techniques maintained by MITRE. Every security analyst in the world uses it. | Tagging events with MITRE IDs (`T1059`, `T1003`) proves your tool speaks standard enterprise language. |
-| **EDR (Endpoint Detection & Response)** | Software that monitors devices for suspicious behavioral activity and automatically responds (e.g., CrowdStrike Falcon, SentinelOne, Microsoft Defender for Endpoint). | Signals to judges that ProcessDNA is an EDR primitive, not a simple script. |
-| **Blast Radius Containment** | Isolating a compromised process or network namespace immediately so the hacker cannot move laterally to other servers. | Demonstrates active defense, not just passive log collection. |
-| **Syscall (System Call)** | The programmatic way a user program asks the operating system kernel to do privileged operations (like `openat` to read a file, `execve` to run a command, or `connect` to open a network socket). | Proves you understand OS fundamentals and the user/kernel boundary. |
-| **Ring-0 vs. Ring-3** | **Ring-0 (Kernel Space):** Complete, unrestricted hardware access where device drivers live. Crashes here crash the entire PC. **Ring-3 (User Space):** Sandboxed layer where user apps run. | Explains why traditional kernel drivers (CrowdStrike) are risky and why eBPF is revolutionary. |
-| **XDP (eXpress Data Path)** | A high-performance eBPF programmable packet processing subsystem running inside the network card driver layer before the Linux TCP/IP stack. | Allows line-rate packet dropping during exfiltration with near-zero CPU load. |
-| **Process Hollowing** | An evasion technique where an attacker starts a legitimate process and overwrites its memory with malicious code to hide its true intent. | Shows you understand how attackers attempt to evade PID checks. |
+| **Sandbox** | A strictly restricted, isolated environment where untrusted code runs so it cannot touch or harm the real operating system. | Like running a dangerous chemistry experiment inside a sealed glass glovebox. |
+| **Process** | Any running program on a computer. Chrome is a process. Spotify is a process. Python is a process. | A worker inside an office carrying out a task. |
+| **PID (Process ID)** | A unique integer number assigned by the operating system to identify every running program (e.g. `PID: 1024`). | A worker's employee badge ID number. |
+| **PPID (Parent Process ID)** | The ID of the parent program that created/spawned this process. If Chrome opens a new tab, Chrome is the parent (PPID). | The manager who hired the worker. |
+| **Daemon** | A background process that runs continuously without a visible user window (like a web server or database). | The building's invisible air-conditioning maintenance system. |
+| **Shell / `/bin/sh` / Terminal** | The text-based command prompt where commands are typed. If a web server suddenly spawns a shell, a hacker is inside typing commands. | The master control keyboard of the server. |
+| **Kernel** | The deepest, all-powerful core brain of the operating system that directly controls the CPU, RAM, disk, and hardware. | The heart and brain of the computer. |
+| **Syscall (System Call)** | The official programmatic request an application sends to the kernel asking permission to do something privileged (open a file, start internet traffic). | An employee submitting an official requisition form to HR. |
+| **User Space (Ring-3)** | The safe sandbox where normal user apps (browsers, games) run with restrictions so they can't break the computer. | The public waiting lobby of a bank. |
+| **Kernel Space (Ring-0)** | The unrestricted, god-mode level where device drivers live. Any crash here crashes the entire computer (Blue Screen). | The bank's underground vault. Only authorized guards allowed. |
+| **Exploit** | A piece of software, input, or trick that takes advantage of a software flaw or bug to gain unauthorized access. | A specialized lockpick designed for a specific broken door lock. |
+| **Payload** | The actual malicious action or code delivered once an exploit succeeds (e.g., spawning a shell, stealing files). | The thief who walks through the door once the lock is picked. |
+| **RCE (Remote Code Execution)** | The holy grail of hacking: an attacker sitting in another country runs arbitrary commands on your computer over the internet. | A stranger controlling your hands like a puppet from across the world. |
+| **Privilege Escalation** | An attacker upgrading their user account from a low-level guest to the all-powerful `root` or `Administrator`. | An intern secretly stealing the CEO's master keycard. |
+| **Root / UID / `www-data`** | `root` (User ID 0) is the god-mode superuser on Linux. `www-data` is the restricted, unprivileged user that runs web apps. | `root` is the building owner. `www-data` is the receptionist. |
+| **Credential Access / Dumping** | Stealing usernames, passwords, or SSH keys. On Linux, all encrypted master password hashes live in `/etc/shadow`. | Breaking open the office safe to steal the master keybook. |
+| **C2 (Command and Control Server)** | The hacker's external central computer that controls hacked machines and receives stolen loot. | The evil villain's secret hideout receiving transmissions. |
+| **Exfiltration** | Unauthorized transmission of stolen company data from the victim's server out to the hacker's computer. | The getaway driver smuggling stolen money bags out the back door. |
+| **Telemetry** | The continuous stream of event logs and performance measurements collected by sensors and sent to a dashboard. | A patient's live heart-rate and blood-pressure monitor in a hospital. |
+| **Endpoint** | Any device connected to a network: a laptop, desktop, server, or cloud virtual machine. | Any door or computer terminal on the network. |
+| **Zero-Day** | A software bug or vulnerability that the software developers do not know about yet (0 days to fix it). Traditional antivirus cannot detect it by name. | An undiscovered secret passage into a castle that the architect forgot about. |
+| **Signature / Hash (SHA-256)** | A unique cryptographic fingerprint of a file. If even a single comma changes in the file, the hash changes completely. | A human fingerprint. If the criminal wears gloves or changes clothes, fingerprints fail. |
+| **Heuristics / Anomaly Detection** | Detecting attacks by observing **unusual behavior** instead of looking for known file fingerprints. ProcessDNA is a heuristic engine. | A guard who gets suspicious because a delivery guy is trying to pick a lock, not because of what he looks like. |
+| **False Positive vs. False Negative** | **False Positive:** Fire alarm goes off when there is no fire (annoying). **False Negative:** House is on fire and the alarm stays silent (catastrophic). | False positive = crying wolf. False negative = wolf eats everyone silently. |
+| **Socket / Network Socket** | The programmatic pipe a process opens to talk across the internet (IP address + Port). | Plugging a phone cord into a specific wall jack. |
+| **`SIGSTOP`** | A Linux signal that literally pauses/freezes a running process in RAM without deleting it, halting its CPU execution instantly. | Freezing a suspect with a sci-fi stasis gun so they cannot move. |
+| **Baseline / Whitelist** | A profile of what "normal" looks like on a healthy server. Anything outside this baseline is suspicious. | The official employee directory. Anyone not on it is an intruder. |
+| **Lateral Movement** | Once an attacker hacks one server, they search the local network to hack into other computers nearby. | A burglar moving room to room inside a house after getting through the window. |
+| **Blast Radius** | The total amount of damage an attacker can inflict before security systems stop them. ProcessDNA minimizes blast radius. | How big the explosion is before the fire extinguisher triggers. |
+| **SOC (Security Operations Center)** | The control room where security analysts sit in front of monitors watching dashboards like ProcessDNA. | NASA Mission Control, but for cyber defense. |
+| **CISO (Chief Information Security Officer)** | The executive vice president in charge of enterprise cybersecurity strategy. | The Chief of Police for the company's computers. |
+| **IOC (Indicator of Compromise)** | Forensic evidence left behind by an attack (e.g. a specific malicious IP address or file name). | Muddy footprints left on the crime scene rug. |
+| **TTP (Tactics, Techniques, and Procedures)** | The behavioral methods and habits of how a hacker carries out an attack. MITRE ATT&CK categorizes TTPs. | The criminal's distinct "modus operandi" (M.O.). |
+| **Living-off-the-Land (LotL)** | Attackers using legitimate, pre-installed operating system binaries (known as **LOLBins**) like `curl`, `sh`, `certutil`, or `powershell` instead of bringing their own malware. | A burglar using the homeowner's kitchen knife instead of bringing a gun. |
+| **Directed Acyclic Graph (DAG)** | A mathematical tree structure with nodes and one-way directional edges without loops. We use it to map parent $\rightarrow$ child process relationships. | A family tree showing grandparents, parents, and children without time paradoxes. |
+| **EDR (Endpoint Detection & Response)** | Software that monitors devices for suspicious behavioral activity and automatically responds (e.g., CrowdStrike Falcon, SentinelOne). | High-end smart surveillance cameras with auto-locking security doors. |
+| **XDP (eXpress Data Path)** | A high-performance eBPF programmable packet processing subsystem running inside the network card driver layer before the Linux TCP/IP stack. | A bouncer standing outside the front gate who turns away cars before they even enter the driveway. |
+| **Process Hollowing** | An evasion technique where an attacker starts a legitimate process and overwrites its memory with malicious code to hide its true intent. | An assassin wearing a security guard's uniform. |
 
 ---
 
