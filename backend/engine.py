@@ -200,6 +200,14 @@ class BehavioralEngine:
 
     def isolate_process(self, pid: int) -> bool:
         pid_str = str(pid)
+        # Attempt real process suspension or termination if alive on host OS
+        try:
+            import psutil
+            p = psutil.Process(pid)
+            p.terminate()  # Terminates the real attack process on host!
+        except Exception:
+            pass
+
         if pid_str in self.nodes:
             self.nodes[pid_str].isolated = True
             self.nodes[pid_str].status = "CONTAINED"

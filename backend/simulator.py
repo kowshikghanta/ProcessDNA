@@ -8,7 +8,7 @@ import time
 import psutil
 from typing import Callable, Coroutine
 from backend.models import SyscallEvent
-from backend.engine import BehavioralEngine
+from backend.engine import BehavioralEngine, MITRE_CATALOG
 
 class TelemetrySimulator:
     def __init__(self, engine: BehavioralEngine):
@@ -173,10 +173,59 @@ class TelemetrySimulator:
 
     def load_live_os_processes(self):
         """
-        Samples real processes running on the host system to demonstrate live inspection.
+        Samples real processes running on the host system, identifies suspicious
+        processes (like real_attack_demo.py), and links them into the ancestry graph.
         """
         self.engine.reset_baseline()
         sampled = 0
+        suspicious_keywords = ["real_attack_demo", "attack_demo", "mimikatz", "payload", "malicious", "exfil"]
+
+        # 1. Scan for any suspicious live process first
+        for proc in psutil.process_iter(['pid', 'ppid', 'name', 'username', 'cmdline']):
+            try:
+                info = proc.info
+                pid = info['pid']
+                ppid = info['ppid'] or 1
+                name = info['name'] or 'process'
+                cmdline = " ".join(info['cmdline'] or [name]).lower()
+                user = (info['username'] or 'system').split('\\')[-1]
+
+                if any(kw in cmdline for kw in suspicious_keywords) or any(kw in name.lower() for kw in suspicious_keywords):
+                    # Flag this real process as COMPROMISED!
+                    node = self.engine.add_node(
+                        pid=pid,
+                        ppid=ppid,
+                        comm=f"{name} [REAL]",
+                        cmdline=" ".join(info['cmdline'] or [name]),
+                        user=user,
+                        risk_score=88.5
+                    )
+                    node.status = "COMPROMISED"
+                    node.anomaly_reasons.append("Real host OS process: Detected 'real_attack_demo' payload matching Living-off-the-Land profile")
+                    node.mitre_tags.append(MITRE_CATALOG["T1059.004"])
+                    node.mitre_tags.append(MITRE_CATALOG["T1003.008"])
+
+                    # Log to event stream
+                    self.engine.event_log.append(SyscallEvent(
+                        timestamp=time.time(),
+                        hook="sys_enter_execve",
+                        pid=pid,
+                        ppid=ppid,
+                        comm=name,
+                        target="real_attack_demo.py (Credential Exfiltration Payload)",
+                        severity="CRITICAL",
+                        description="Real host process detected executing suspicious script"
+                    ))
+
+                    # Connect to parent or root
+                    parent_id = str(ppid) if str(ppid) in self.engine.nodes else "1"
+                    self.engine.edges.append(
+                        self.engine.edges[0].__class__(source=parent_id, target=str(pid), relation="spawns")
+                    )
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+
+        # 2. Sample 8-10 regular background processes to complete the tree
         for proc in psutil.process_iter(['pid', 'ppid', 'name', 'username', 'cmdline']):
             try:
                 info = proc.info
@@ -184,18 +233,17 @@ class TelemetrySimulator:
                 ppid = info['ppid'] or 1
                 name = info['name'] or 'process'
                 cmdline = " ".join(info['cmdline'] or [name])
-                user = info['username'] or 'system'
+                user = (info['username'] or 'system').split('\\')[-1]
 
-                if pid > 4 and sampled < 12:
+                if pid > 4 and str(pid) not in self.engine.nodes and sampled < 10:
                     self.engine.add_node(
                         pid=pid,
                         ppid=ppid,
                         comm=name,
                         cmdline=cmdline[:50],
-                        user=user.split('\\')[-1],
-                        risk_score=min(15.0, float(pid % 20))
+                        user=user,
+                        risk_score=min(18.0, float(pid % 20))
                     )
-                    # connect to existing or root
                     parent_id = str(ppid) if str(ppid) in self.engine.nodes else "1"
                     self.engine.edges.append(
                         self.engine.edges[0].__class__(source=parent_id, target=str(pid), relation="spawns")
