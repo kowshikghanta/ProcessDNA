@@ -150,7 +150,130 @@ Traditional logging causes massive performance bottlenecks when millions of even
 | **XDP (eXpress Data Path)** | A high-performance eBPF programmable packet processing subsystem running inside the network card driver layer before the Linux TCP/IP stack. | A bouncer standing outside the front gate who turns away cars before they even enter the driveway. |
 | **Process Hollowing** | An evasion technique where an attacker starts a legitimate process and overwrites its memory with malicious code to hide its true intent. | An assassin wearing a security guard's uniform. |
 
+### 🎯 The "Drop These Words on Stage" Glossary (The High-Impact Vocabulary Section)
+
+> **These are the terms that will make judges visibly perk up.** They are the difference between sounding like a CS student and sounding like a Senior Security Architect.
+
 ---
+
+#### MITRE ATT&CK — The Complete Breakdown
+
+**MITRE** is a non-profit research organization funded by the US federal government. Think of them as the scientists who catalogue every known attack method used by hackers worldwide.
+
+**ATT&CK** stands for **Adversarial Tactics, Techniques, and Common Knowledge**. It is a giant, publicly available encyclopedia (matrix) of **exactly how hackers operate**, organized into columns (Tactics) and rows (Techniques).
+
+```
+MITRE ATT&CK Matrix Structure:
+
+TACTIC         →  "The Goal"       (WHAT the hacker is trying to achieve)
+TECHNIQUE      →  "The Method"     (HOW they achieve that goal)
+SUB-TECHNIQUE  →  "The Specifics"  (The exact specific variation)
+
+Example from ProcessDNA:
+Tactic:        Execution
+Technique:     T1059  (Command and Scripting Interpreter)
+Sub-Technique: T1059.004  (Unix Shell — specifically /bin/bash or /bin/sh)
+```
+
+**The 14 MITRE ATT&CK Tactics (The Hacker's Journey - memorize the order):**
+
+| # | Tactic | What the hacker is trying to do | ProcessDNA detects this? |
+| :--- | :--- | :--- | :--- |
+| 1 | **Initial Access** | Get their first foothold into the network (phishing, RCE exploit). | Partially (via process ancestry anomalies) |
+| 2 | **Execution** | Run their malicious code on the victim machine. | ✅ YES — `T1059.004` Shell Spawn |
+| 3 | **Persistence** | Stay on the machine after reboots (cron jobs, startup scripts). | Roadmap |
+| 4 | **Privilege Escalation** | Get higher permissions (root/Administrator). | Roadmap (`setuid` hooks) |
+| 5 | **Defense Evasion** | Hide from antivirus/detection tools. | Partially (ancestry context) |
+| 6 | **Credential Access** | Steal passwords and cryptographic keys. | ✅ YES — `T1003.008` `/etc/shadow` |
+| 7 | **Discovery** | Learn about the victim network and system. | ✅ YES — `T1082` `whoami/id` |
+| 8 | **Lateral Movement** | Move from one hacked server to others nearby. | Roadmap (network namespace) |
+| 9 | **Collection** | Gather sensitive data to steal. | Roadmap |
+| 10 | **Command & Control (C2)** | Phone home to the hacker's server. | ✅ YES — `T1071` socket detection |
+| 11 | **Exfiltration** | Send stolen data out. | ✅ YES — `T1041` curl/wget C2 |
+| 12 | **Impact** | Destroy, encrypt, or ransom data (ransomware). | Roadmap |
+
+**The 4 MITRE Techniques ProcessDNA Specifically Maps:**
+
+| MITRE ID | Full Name | What Triggers It in ProcessDNA | Severity |
+| :--- | :--- | :--- | :--- |
+| **T1059.004** | Unix Shell Spawned by Non-Interactive Daemon | A web server (`gunicorn`, `nginx`, `postgres`) unexpectedly spawns `/bin/sh`, `/bin/bash`, or `/bin/dash`. | 🔴 Critical |
+| **T1082** | System Information Discovery | Recon utilities (`whoami`, `id`, `uname`, `hostname`) executed from inside a compromised shell. | 🟡 Suspicious |
+| **T1003.008** | OS Credential Dumping — `/etc/shadow` | Any process accessing `/etc/shadow`, `~/.ssh/id_rsa`, `/root/.bash_history`, or `/etc/passwd`. | 🔴 Critical |
+| **T1041** | Exfiltration Over C2 Channel | `curl` or `wget` invoked by a compromised shell connecting to an external/unknown IP. | 🔴 Critical |
+
+---
+
+#### eBPF — The Complete Breakdown
+
+**eBPF** stands for **Extended Berkeley Packet Filter**.
+
+- **BPF** was originally invented at Berkeley in 1992 just to filter network packets efficiently (e.g., `tcpdump`).
+- **eBPF (2014+)** massively extended this concept: now you can write small, sandboxed programs that hook into the Linux kernel and execute in response to ANY kernel event (not just network traffic).
+
+**Think of it as:** JavaScript running inside the kernel—except mathematically guaranteed to be safe.
+
+**Who uses eBPF in production right now?**
+- **Netflix:** Monitors their entire global CDN performance without any overhead using eBPF.
+- **Google:** Runs eBPF observability inside GKE Kubernetes clusters at petabyte scale.
+- **Cloudflare:** Uses eBPF XDP to drop 26 million malicious packets per second at their network edge.
+- **Meta (Facebook):** Uses eBPF load balancer (Katran) handling billions of connections daily.
+- **Datadog:** Built their entire Agent 7.0 monitoring stack on eBPF.
+
+**Why is eBPF better than traditional kernel modules (like CrowdStrike's driver)?**
+
+| Feature | Traditional Kernel Module | eBPF Program |
+| :--- | :--- | :--- |
+| **Crash risk** | ❌ One null pointer = entire OS crash (BSOD) | ✅ Verifier mathematically prevents crashes |
+| **Deploy method** | ❌ Requires reboot or loaded module | ✅ Load/unload at runtime, zero downtime |
+| **Security validation** | ❌ No automatic safety checks | ✅ Kernel verifier checks every instruction |
+| **Code maintenance** | ❌ Must recompile per kernel version | ✅ CO-RE: Compile once, run everywhere |
+| **Performance** | ❌ User/Kernel context switch overhead | ✅ JIT compiled to native machine code |
+
+**The 4 eBPF Hook Types (drop these in technical conversation):**
+
+```
+1. Tracepoints       → Stable predefined hooks built into the kernel
+                       e.g., sched:sched_process_exec  (ProcessDNA uses this!)
+                            syscalls:sys_enter_openat   (ProcessDNA uses this!)
+                            sock:inet_sock_set_state     (ProcessDNA uses this!)
+
+2. Kprobes           → Dynamic hooks on any kernel function (unstable between versions)
+
+3. eBPF LSM Hooks    → Linux Security Module hooks (can BLOCK a syscall before it executes)
+
+4. XDP (Express Data Path) → Hooks into NIC driver to drop/redirect packets at line rate
+```
+
+---
+
+#### Other Critical Terms You Will Definitely Hear
+
+| Term | Plain English Definition | Example in ProcessDNA Context |
+| :--- | :--- | :--- |
+| **MITRE ATT&CK** | Global encyclopedia of hacker tactics and techniques. Every MITRE ID (e.g., `T1059`) maps to a specific hacker behavior. | ProcessDNA auto-tags every anomaly with the matching MITRE ID. |
+| **Tracepoint** | A stable, permanent debugging hook point baked into the Linux kernel source code that eBPF attaches to. | ProcessDNA hooks `sched_process_exec` to intercept every new process spawn. |
+| **Ring Buffer / BPF Ring Buffer** | A high-speed, lockless circular memory buffer shared between kernel and userspace where eBPF writes events and the collector reads them. No events dropped, near-zero CPU overhead. | How telemetry events flow from the kernel to our Python engine. |
+| **JIT Compiler (Just-In-Time)** | Converts eBPF bytecode into native machine code (x86/ARM) at load time for near-zero runtime overhead. | Why eBPF monitoring doesn't slow your servers down at all. |
+| **CO-RE (Compile Once, Run Everywhere)** | eBPF programs using BTF (BPF Type Format) metadata that allows the same compiled binary to run across different Linux kernel versions. | Why ProcessDNA doesn't need recompiling per kernel version. |
+| **BTF (BPF Type Format)** | Debug metadata embedded in the kernel that describes data structures, allowing eBPF programs to adapt to different kernel versions at load time. | Enables CO-RE (one binary, many kernel versions). |
+| **Stateful Detection** | A detection engine that remembers past events and builds context over time, rather than evaluating each event in isolation. | ProcessDNA remembers `gunicorn` spawned `sh` which touched `shadow` and then calls `curl`—that multi-step chain is stateful. |
+| **Stateless Detection** | Evaluating each security event in complete isolation, with no memory of prior events. Most SIEM rules and Falco rules are stateless. | A Falco rule that just says "block all `bash` executions" — no context, many false positives. |
+| **SIGSTOP vs. SIGKILL** | `SIGSTOP` (signal 19): Pauses the process (can be resumed later). `SIGKILL` (signal 9): Permanently kills the process. ProcessDNA can do either. | We use `SIGSTOP` (forensics-friendly) by default so the process memory stays intact for investigation. |
+| **Forensics / DFIR (Digital Forensics & Incident Response)** | The systematic process of collecting, preserving, and analyzing digital evidence of a cyberattack for legal or remediation purposes. | The "Incident Forensics Report" ProcessDNA generates is a DFIR artifact. |
+| **Cgroup (Control Group)** | A Linux kernel feature that groups processes together and applies resource limits or isolation (CPU, memory, network). Used by Docker and Kubernetes to isolate containers. | ProcessDNA can extend to Cgroup namespace detection to detect container escapes. |
+| **Namespace (Linux)** | An OS-level isolation primitive. A container runs in its own namespaces (PID, network, mount) so it cannot see other containers' processes or files. | Why detecting cross-namespace ancestry is relevant for Kubernetes attack chains. |
+| **Container Escape** | A vulnerability where a hacker breaks out of the Docker/Kubernetes container sandbox and gains access to the host OS. | One of the most critical Kubernetes attack vectors ProcessDNA can detect at the kernel level. |
+| **Supply Chain Attack** | Attacking the software build pipeline or third-party library (rather than the target directly) to infect thousands of downstream users at once. | Example: The SolarWinds hack (2020) injected malicious code into build servers, distributing backdoored software to 18,000+ companies. |
+| **Fileless Malware** | Malware that never writes a file to disk. It lives entirely in RAM and uses legitimate OS tools to execute. Traditional antivirus (which scans files) cannot detect it. | The exact attack pattern ProcessDNA is built to catch — because we watch behavior, not files. |
+| **BSOD (Blue Screen of Death)** | The Windows error screen when a fatal kernel crash occurs. On Linux, the equivalent is a kernel panic. | What happened to 8.5 million machines when CrowdStrike's kernel driver crashed in July 2024. |
+| **WebSocket** | A persistent, bidirectional, full-duplex communication protocol between a web browser and a server over a single TCP connection. Much faster than HTTP polling. | How ProcessDNA streams real-time telemetry events from the Python backend to the browser dashboard instantly. |
+| **FastAPI** | A modern, high-performance Python web framework built on ASGI (Asynchronous Server Gateway Interface). 2-3x faster than Django or Flask for API endpoints. | The backend framework serving our REST API endpoints (`/api/state`, `/api/simulate/attack`) and WebSocket connections. |
+| **psutil (Python)** | A cross-platform Python library for retrieving information on running processes and system utilization (CPU, memory, disk, network, PIDs, cmdlines). | How ProcessDNA reads real host OS processes during `Scan Host OS Processes` and terminates the `real_attack_demo.py` process. |
+| **Pydantic** | A Python data validation library that enforces strict data types using type annotations. Runtime type checking with fast serialization. | Every syscall event, MITRE tag, and graph node in ProcessDNA is validated and typed with Pydantic models. |
+
+---
+
+
 
 ## 5. How the Software Works Under the Hood
 
